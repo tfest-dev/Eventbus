@@ -162,6 +162,12 @@ Read recent events, newest first:
 curl localhost:4040/events/recent
 ```
 
+Summarise recent topics:
+
+```bash
+curl localhost:4040/events/topics
+```
+
 ## CLI surface
 
 Build the local CLI escript:
@@ -188,6 +194,12 @@ Read recent events:
 
 ```bash
 ./eventbus recent
+```
+
+Summarise recent topics:
+
+```bash
+./eventbus topics
 ```
 
 The CLI defaults to `http://127.0.0.1:4040`. Override it with `EVENTBUS_URL`:
