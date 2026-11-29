@@ -17,6 +17,16 @@ defmodule Eventbus.CLITest do
     assert CLI.parse(["topics"], %{}) == {:ok, %{name: :topics, base_url: @default_url}}
   end
 
+  test "parses import" do
+    assert CLI.parse(["import", "pulsebus_events.jsonl"], %{}) ==
+             {:ok,
+              %{
+                name: :import,
+                base_url: @default_url,
+                path: "pulsebus_events.jsonl"
+              }}
+  end
+
   test "parses valid emit" do
     assert CLI.parse(
              [
@@ -97,6 +107,30 @@ defmodule Eventbus.CLITest do
     assert request.body == nil
   end
 
+  test "builds import request from JSONL file" do
+    path =
+      temp_jsonl("valid_import", [
+        ~s({"id":"evt_logged_001","topic":"repo.tests.failed","source":"file","ts":"2026-07-01T09:30:00Z","payload":{}})
+      ])
+
+    assert {:ok, command} = CLI.parse(["import", path], %{})
+    assert {:ok, request} = CLI.build_request(command)
+
+    assert request.method == :post
+    assert request.url == @default_url <> "/events/import"
+    assert request.headers == [{~c"content-type", ~c"application/json"}]
+
+    assert Jason.decode!(request.body) == [
+             %{
+               "id" => "evt_logged_001",
+               "topic" => "repo.tests.failed",
+               "source" => "file",
+               "ts" => "2026-07-01T09:30:00Z",
+               "payload" => %{}
+             }
+           ]
+  end
+
   test "builds emit request body" do
     assert {:ok, command} =
              CLI.parse(
@@ -139,5 +173,50 @@ defmodule Eventbus.CLITest do
 
   test "formats empty topics output" do
     assert CLI.format_topics([]) == "No recent topics"
+  end
+
+  test "CLI JSONL decoding skips blank lines" do
+    contents = """
+
+    {"id":"evt_logged_001","topic":"repo.tests.failed","source":"file","ts":"2026-07-01T09:30:00Z","payload":{}}
+
+    """
+
+    assert {:ok, %{events: [event], failed: 0, errors: []}} = CLI.decode_jsonl_import(contents)
+    assert event["id"] == "evt_logged_001"
+  end
+
+  test "CLI invalid JSONL handling is clear" do
+    contents = """
+    {bad
+    ["not", "object"]
+    {"id":"evt_logged_001","topic":"repo.tests.failed","source":"file","ts":"2026-07-01T09:30:00Z","payload":{}}
+    """
+
+    assert {:ok,
+            %{
+              events: [_event],
+              failed: 2,
+              errors: [
+                %{line: 1, reason: "invalid_json"},
+                %{line: 2, reason: "not_an_object"}
+              ]
+            }} = CLI.decode_jsonl_import(contents)
+  end
+
+  test "CLI import fails when all lines are invalid" do
+    assert CLI.decode_jsonl_import("{bad\n[]\n") == {:error, {:no_valid_import_events, 2}}
+  end
+
+  test "formats import summary with local skipped lines" do
+    assert CLI.format_import_summary(%{"imported" => 2, "failed" => 1}, %{local_failed: 3}) ==
+             "Imported 2 events, failed 4"
+  end
+
+  defp temp_jsonl(name, lines) do
+    path = Path.join(System.tmp_dir!(), "pulsebus_cli_#{name}_#{System.unique_integer()}.jsonl")
+    File.write!(path, Enum.join(lines, "\n"))
+    on_exit(fn -> File.rm(path) end)
+    path
   end
 end
