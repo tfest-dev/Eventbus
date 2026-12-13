@@ -5,6 +5,37 @@ defmodule Eventbus.CLITest do
 
   @default_url "http://127.0.0.1:4040"
 
+  defmodule SubscriberClient do
+    def request(:get, "http://127.0.0.1:4040/subscribers", [], nil) do
+      body =
+        Jason.encode!([
+          %{name: "file_logger", pid: "#PID<0.14.0>", alive: true, patterns: ["repo.*", "git.*"]},
+          %{name: nil, pid: "#PID<0.15.0>", alive: false, patterns: ["*"]}
+        ])
+
+      {:ok, %{status: 200, body: body}}
+    end
+
+    def request(:get, "http://127.0.0.1:5050/subscribers", [], nil) do
+      {:ok, %{status: 200, body: "[]"}}
+    end
+  end
+
+  test "subscribers requests registrations and prints names, PIDs, liveness and patterns" do
+    assert ExUnit.CaptureIO.capture_io(fn ->
+             assert CLI.run(["subscribers"], %{}, SubscriberClient) == 0
+           end) == """
+           file_logger #PID<0.14.0> alive=true patterns=repo.*, git.*
+           custom #PID<0.15.0> alive=false patterns=*
+           """
+
+    env = %{"EVENTBUS_URL" => "http://127.0.0.1:5050"}
+
+    assert ExUnit.CaptureIO.capture_io(fn ->
+             assert CLI.run(["subscribers"], env, SubscriberClient) == 0
+           end) == "No registered subscribers\n"
+  end
+
   defmodule ErrorClient do
     def request(:post, _url, _headers, _body) do
       {:ok, %{status: 400, body: ~s({"error":"validation_failed","reason":"invalid_payload"})}}

@@ -395,7 +395,7 @@ defmodule Eventbus.RouterTest do
     send(subscriber, :stop)
     ref = Process.monitor(subscriber)
     assert_receive {:DOWN, ^ref, :process, ^subscriber, _reason}
-    assert Eventbus.TestHelpers.eventually(fn -> :sys.get_state(router).subscribers == %{} end)
+    assert Eventbus.TestHelpers.eventually(fn -> Router.subscribers(router) == [] end)
 
     assert {:ok, event} = Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
     assert Process.alive?(router)

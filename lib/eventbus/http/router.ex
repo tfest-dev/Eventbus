@@ -8,8 +8,20 @@ defmodule Eventbus.HTTP.Router do
   plug(:match)
   plug(:dispatch)
 
+  get "/" do
+    conn
+    |> put_resp_content_type("text/html")
+    |> put_resp_header("cache-control", "no-store")
+    |> send_resp(200, Eventbus.HTTP.Overview.render())
+  end
+
   get "/health" do
     send_json(conn, 200, %{status: "ok"})
+  end
+
+  get "/subscribers" do
+    subscribers = Enum.map(Eventbus.subscribers(), fn row -> %{row | pid: inspect(row.pid)} end)
+    send_json(conn, 200, subscribers)
   end
 
   post "/events" do

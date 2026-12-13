@@ -38,6 +38,10 @@ defmodule Eventbus.CLI do
     {:ok, %{name: :topics, base_url: base_url(env)}}
   end
 
+  def parse(["subscribers"], env) do
+    {:ok, %{name: :subscribers, base_url: base_url(env)}}
+  end
+
   def parse(["import" | args], env) do
     parse_import(args, env)
   end
@@ -59,6 +63,10 @@ defmodule Eventbus.CLI do
 
   def build_request(%{name: :topics, base_url: base_url}) do
     {:ok, %{method: :get, url: base_url <> "/events/topics", headers: [], body: nil}}
+  end
+
+  def build_request(%{name: :subscribers, base_url: base_url}) do
+    {:ok, %{method: :get, url: base_url <> "/subscribers", headers: [], body: nil}}
   end
 
   def build_request(%{name: :import, base_url: base_url, path: path}) do
@@ -177,6 +185,27 @@ defmodule Eventbus.CLI do
         0
 
       _other ->
+        print_error(:invalid_response)
+        1
+    end
+  end
+
+  defp handle_response(%{name: :subscribers}, %{status: 200, body: body}, _request) do
+    case Jason.decode(body) do
+      {:ok, []} ->
+        IO.puts("No registered subscribers")
+        0
+
+      {:ok, subscribers} when is_list(subscribers) ->
+        Enum.each(subscribers, fn row ->
+          name = row["name"] || "custom"
+          patterns = Enum.join(row["patterns"], ", ")
+          IO.puts("#{name} #{row["pid"]} alive=#{row["alive"]} patterns=#{patterns}")
+        end)
+
+        0
+
+      _ ->
         print_error(:invalid_response)
         1
     end

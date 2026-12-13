@@ -22,6 +22,12 @@ defmodule Eventbus do
   def topics, do: Router.topics()
 
   @doc """
+  Lists registered PIDs with their patterns, current liveness and built-in
+  subscriber name (or `nil` for other processes).
+  """
+  def subscribers, do: Router.subscribers()
+
+  @doc """
   Imports already-formed events into the default router's recent buffer.
   """
   def import_events(events), do: Router.import_events(events)

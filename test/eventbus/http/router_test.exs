@@ -35,6 +35,107 @@ defmodule Eventbus.HTTP.RouterTest do
     assert json_response(conn) == %{"status" => "ok"}
   end
 
+  test "GET /subscribers serialises a process once with all its patterns" do
+    assert json_response(request(:get, "/subscribers")) == []
+    :ok = Eventbus.subscribe("repo.*")
+    :ok = Eventbus.subscribe("repo.tests.failed")
+    conn = request(:get, "/subscribers")
+
+    assert conn.status == 200
+
+    assert json_response(conn) == [
+             %{
+               "name" => nil,
+               "pid" => inspect(self()),
+               "alive" => true,
+               "patterns" => ["repo.*", "repo.tests.failed"]
+             }
+           ]
+  end
+
+  test "the overview distinguishes empty registrations from configured sinks" do
+    conn = request(:get, "/")
+    assert conn.status == 200
+    assert get_resp_header(conn, "content-type") == ["text/html; charset=utf-8"]
+
+    for text <- [
+          "Running",
+          ~s(href="/">Refresh),
+          "No recent events",
+          "No recent topics",
+          "No registered subscribers",
+          "Console logger",
+          "File logger",
+          "Desktop notifier",
+          "Disabled",
+          "eventbus_events.jsonl",
+          "notify-send",
+          "Notification delivery is unconfirmed"
+        ] do
+      assert conn.resp_body =~ text
+    end
+  end
+
+  test "refresh shows event payloads, topic counts and active registrations" do
+    refute request(:get, "/").resp_body =~ "build.finished"
+    :ok = Eventbus.subscribe("build.*")
+
+    for n <- 1..2 do
+      {:ok, _} =
+        Eventbus.emit_event(%{topic: "build.finished", source: "local", payload: %{run: n}})
+    end
+
+    [summary] = json_response(request(:get, "/events/topics"))
+    html = request(:get, "/").resp_body
+    assert html =~ "<code>#{summary["topic"]}</code><b>#{summary["count"]}</b>"
+    assert html =~ "local · #{summary["last_seen"]}"
+    assert html =~ "&quot;run&quot;: 2"
+    assert html =~ "evt_000001"
+    assert html =~ "Custom subscriber"
+    assert html =~ Plug.HTML.html_escape(inspect(self()))
+    assert html =~ "build.*"
+    assert html =~ "Alive"
+  end
+
+  test "the overview escapes imported fields, nested JSON, patterns and configured paths and commands" do
+    for {key, field} <- [file_logger: :path, desktop_notify: :command] do
+      previous = Application.fetch_env!(:eventbus, key)
+      on_exit(fn -> Application.put_env(:eventbus, key, previous) end)
+
+      config =
+        Keyword.merge(previous, [
+          {field, "<#{field}>"},
+          {:patterns, ["<filter>"]},
+          {:enabled, true}
+        ])
+
+      Application.put_env(:eventbus, key, config)
+    end
+
+    :ok = Eventbus.subscribe("<pattern>")
+
+    event = %{
+      id: "<id>",
+      topic: "<topic>",
+      source: "<source>",
+      ts: "<ts>",
+      payload: %{"<key>" => ["</pre><script>alert(1)</script>", "'&"]}
+    }
+
+    assert {:ok, %{imported: 1}} = Eventbus.import_events([event])
+
+    html = request(:get, "/").resp_body
+
+    for field <- ~w(id topic source ts key script pattern path command filter) do
+      refute html =~ "<#{field}>"
+      assert html =~ "&lt;#{field}&gt;"
+    end
+
+    assert html =~ "&#39;&amp;"
+    assert html =~ "Enabled"
+    refute html =~ "<strong>File logger</strong><small>Alive"
+  end
+
   test "POST /events with valid JSON returns 201 and generated event fields" do
     body = ~s({"topic":"repo.tests.failed","source":"repo","payload":{"cmd":"cargo test"}})
 

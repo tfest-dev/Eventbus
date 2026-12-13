@@ -36,6 +36,10 @@ defmodule Eventbus.Router do
     GenServer.call(server, :topics)
   end
 
+  def subscribers(server \\ @default_name) do
+    GenServer.call(server, :subscribers)
+  end
+
   def import_events(events, server \\ @default_name) do
     GenServer.call(server, {:import_events, events})
   end
@@ -77,7 +81,21 @@ defmodule Eventbus.Router do
   end
 
   def handle_call(:topics, _from, state) do
-    {:reply, summarize_topics(state.events), state}
+    {:reply, summarise_topics(state.events), state}
+  end
+
+  def handle_call(:subscribers, _from, state) do
+    subscribers =
+      for {pid, registration} <- state.subscribers do
+        %{
+          pid: pid,
+          alive: Process.alive?(pid),
+          name: Eventbus.Subscribers.name_for(pid),
+          patterns: Enum.sort(registration.patterns)
+        }
+      end
+
+    {:reply, Enum.sort_by(subscribers, & &1.pid), state}
   end
 
   def handle_call({:import_events, events}, _from, state) when is_list(events) do
@@ -179,7 +197,8 @@ defmodule Eventbus.Router do
     end)
   end
 
-  defp summarize_topics(events) do
+  @doc false
+  def summarise_topics(events) do
     {summaries, newest_order} =
       Enum.reduce(events, {%{}, []}, fn event, {summaries, newest_order} ->
         case Map.fetch(summaries, event.topic) do

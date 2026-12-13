@@ -61,6 +61,16 @@ defmodule Eventbus.ApplicationTest do
     assert_delivery(path)
   end
 
+  test "inspection identifies each active built-in subscriber" do
+    registrations = Map.new(Eventbus.subscribers(), &{&1.name, &1})
+    assert map_size(registrations) == 3
+    assert registrations.console_logger.pid == Process.whereis(ConsoleLogger)
+    assert registrations.file_logger.pid == Process.whereis(FileLogger)
+    assert registrations.desktop_notify.pid == Process.whereis(DesktopNotify)
+    assert registrations.file_logger.patterns == ["repo.*", "repo.build"]
+    assert Enum.all?(registrations, fn {_, row} -> row.alive end)
+  end
+
   test "a failed subscriber registers again without restarting its siblings or router", %{
     path: path
   } do

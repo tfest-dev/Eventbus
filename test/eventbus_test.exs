@@ -10,6 +10,16 @@ defmodule EventbusTest do
     assert Eventbus.topics() == []
   end
 
+  test "subscribers is a read-only list of live processes and their unique patterns" do
+    assert Eventbus.subscribers() == []
+    for pattern <- ["repo.*", "*", "repo.*"], do: :ok = Eventbus.subscribe(pattern)
+    expected = [%{name: nil, pid: self(), alive: true, patterns: ["*", "repo.*"]}]
+    assert Eventbus.subscribers() == expected
+    assert Eventbus.subscribers() == expected
+    assert Eventbus.recent_events() == []
+    refute_received {:eventbus_event, _}
+  end
+
   test "import_events imports through public API" do
     assert {:ok, %{imported: 1, failed: 0}} =
              Eventbus.import_events([
