@@ -4,7 +4,7 @@
 /cover/
 erl_crash.dump
 *.ez
+/eventbus
 /pulse
-
-!/lib/
-!/lib/**
+*.log
+*.jsonl

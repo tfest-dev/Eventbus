@@ -1,4 +1,4 @@
-defmodule Eventebus.Subscribers.FileLoggerTest do
+defmodule Eventbus.Subscribers.FileLoggerTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog

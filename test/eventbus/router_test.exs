@@ -290,7 +290,7 @@ defmodule Eventbus.RouterTest do
                router
              )
 
-    refute_receive {:pulsebus_event, _event}, 50
+    refute_receive {:eventbus_event, _event}, 50
   end
 
   test "exact topic subscriber receives matching event" do

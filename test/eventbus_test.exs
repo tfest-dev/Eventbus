@@ -12,7 +12,7 @@ defmodule EventbusTest do
 
   test "import_events imports through public API" do
     assert {:ok, %{imported: 1, failed: 0}} =
-             Pulsebus.import_events([
+             Eventbus.import_events([
                %{
                  "id" => "evt_logged_001",
                  "topic" => "repo.tests.failed",
@@ -22,7 +22,7 @@ defmodule EventbusTest do
                }
              ])
 
-    assert [%{id: "evt_logged_001"}] = Pulsebus.recent_events()
+    assert [%{id: "evt_logged_001"}] = Eventbus.recent_events()
   end
 
   defp reset_default_router do

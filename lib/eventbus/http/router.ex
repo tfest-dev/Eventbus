@@ -35,7 +35,7 @@ defmodule Eventbus.HTTP.Router do
   post "/events/import" do
     with :ok <- require_json_content_type(conn),
          {:ok, events} <- read_json_array(conn),
-         {:ok, summary} <- Pulsebus.import_events(events) do
+         {:ok, summary} <- Eventbus.import_events(events) do
       send_json(conn, 200, summary)
     else
       {:error, :unsupported_content_type} ->

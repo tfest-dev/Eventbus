@@ -38,7 +38,7 @@ defmodule Eventbus.Application do
       [
         {Eventbus.Subscribers.FileLogger,
          path: Keyword.get(config, :path, "eventbus_events.jsonl"),
-         patters: Keyword.get(config, :patterns, ["*"])}
+         patterns: Keyword.get(config, :patterns, ["*"])}
       ]
     else
       []

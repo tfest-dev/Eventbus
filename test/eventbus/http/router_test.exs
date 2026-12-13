@@ -152,6 +152,8 @@ defmodule Eventbus.HTTP.RouterTest do
   end
 
   test "POST /events/import accepts valid array" do
+    assert :ok = Eventbus.subscribe("http.*")
+
     body =
       Jason.encode!([
         %{
@@ -170,6 +172,7 @@ defmodule Eventbus.HTTP.RouterTest do
 
     recent = request(:get, "/events/recent") |> json_response()
     assert %{"events" => [%{"id" => "evt_logged_001", "topic" => "http.imported"}]} = recent
+    refute_received {:eventbus_event, _}
   end
 
   test "POST /events/import rejects non-array JSON" do

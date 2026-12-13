@@ -11,7 +11,7 @@ defmodule Eventbus do
   def emit_event(attrs), do: Router.emit_event(attrs)
 
   @doc """
-  Returns revent events from the default router, newest first.
+  Returns recent events from the default router, newest first.
   """
   def recent_events, do: Router.recent_events()
 

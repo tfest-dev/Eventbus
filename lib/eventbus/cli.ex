@@ -206,7 +206,7 @@ defmodule Eventbus.CLI do
     end
   end
 
-  defp handle_response(_command, %{status: status, body: body}) when status >= 400 do
+  defp handle_response(_command, %{status: status, body: body}, _request) when status >= 400 do
     message =
       case Jason.decode(body) do
         {:ok, %{"error" => error, "reason" => reason}} -> "#{error}: #{reason}"

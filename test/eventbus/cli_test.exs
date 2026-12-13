@@ -5,6 +5,26 @@ defmodule Eventbus.CLITest do
 
   @default_url "http://127.0.0.1:4040"
 
+  defmodule ErrorClient do
+    def request(:post, _url, _headers, _body) do
+      {:ok, %{status: 400, body: ~s({"error":"validation_failed","reason":"invalid_payload"})}}
+    end
+
+    def request(:get, _url, _headers, _body) do
+      {:ok, %{status: 503, body: "unavailable"}}
+    end
+  end
+
+  test "HTTP errors report the server's reason or fall back to the status" do
+    assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+             assert CLI.run(["emit", "repo.test", "--source", "repo"], %{}, ErrorClient) == 1
+           end) == "Error: validation_failed: invalid_payload\n"
+
+    assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+             assert CLI.run(["health"], %{}, ErrorClient) == 1
+           end) == "Error: HTTP 503\n"
+  end
+
   test "parses health" do
     assert CLI.parse(["health"], %{}) == {:ok, %{name: :health, base_url: @default_url}}
   end
@@ -18,12 +38,12 @@ defmodule Eventbus.CLITest do
   end
 
   test "parses import" do
-    assert CLI.parse(["import", "pulsebus_events.jsonl"], %{}) ==
+    assert CLI.parse(["import", "eventbus_events.jsonl"], %{}) ==
              {:ok,
               %{
                 name: :import,
                 base_url: @default_url,
-                path: "pulsebus_events.jsonl"
+                path: "eventbus_events.jsonl"
               }}
   end
 
@@ -214,7 +234,7 @@ defmodule Eventbus.CLITest do
   end
 
   defp temp_jsonl(name, lines) do
-    path = Path.join(System.tmp_dir!(), "pulsebus_cli_#{name}_#{System.unique_integer()}.jsonl")
+    path = Path.join(System.tmp_dir!(), "eventbus_cli_#{name}_#{System.unique_integer()}.jsonl")
     File.write!(path, Enum.join(lines, "\n"))
     on_exit(fn -> File.rm(path) end)
     path
