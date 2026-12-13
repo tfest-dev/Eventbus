@@ -8,7 +8,7 @@ defmodule Eventbus.Subscribers.FileLogger do
   require Logger
 
   def start_link(opts) do
-    path = Keyword.fetch!(opts, :path)
+    path = Keyword.get(opts, :path, "eventbus_events.jsonl")
     patterns = Keyword.get(opts, :patterns, ["*"])
     router = Keyword.get(opts, :router, Eventbus.Router)
 

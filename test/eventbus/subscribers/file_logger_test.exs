@@ -25,29 +25,17 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
     |> String.split("\n", trim: true)
   end
 
-  defp wait_for_lines(path, count, attempts \\ 20)
-
-  defp wait_for_lines(path, count, attempts) when attempts > 0 do
-    if File.exists?(path) and length(read_lines(path)) >= count do
-      read_lines(path)
-    else
-      Process.sleep(10)
-      wait_for_lines(path, count, attempts - 1)
-    end
-  end
-
-  defp wait_for_lines(path, _count, 0), do: if(File.exists?(path), do: read_lines(path), else: [])
-
   test "writes a valid emitted event to JSONL", context do
     router = start_router()
     path = temp_path(context)
 
-    start_supervised!({FileLogger, path: path, router: router})
+    logger = start_supervised!({FileLogger, path: path, router: router})
 
     assert {:ok, event} =
              Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
 
-    assert [line] = wait_for_lines(path, 1)
+    :sys.get_state(logger)
+    assert [line] = read_lines(path)
 
     assert Jason.decode!(line) == %{
              "id" => event.id,
@@ -62,12 +50,13 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
     router = start_router()
     path = temp_path(context)
 
-    start_supervised!({FileLogger, path: path, router: router})
+    logger = start_supervised!({FileLogger, path: path, router: router})
 
     assert {:ok, first} = Router.emit_event(%{topic: "repo.one", source: "repo"}, router)
     assert {:ok, second} = Router.emit_event(%{topic: "repo.two", source: "repo"}, router)
 
-    assert [first_line, second_line] = wait_for_lines(path, 2)
+    :sys.get_state(logger)
+    assert [first_line, second_line] = read_lines(path)
     assert Jason.decode!(first_line)["id"] == first.id
     assert Jason.decode!(second_line)["id"] == second.id
   end
@@ -76,7 +65,7 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
     router = start_router()
     path = temp_path(context)
 
-    start_supervised!({FileLogger, path: path, router: router})
+    logger = start_supervised!({FileLogger, path: path, router: router})
 
     assert {:ok, event} =
              Router.emit_event(
@@ -84,7 +73,8 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
                router
              )
 
-    assert [line] = wait_for_lines(path, 1)
+    :sys.get_state(logger)
+    assert [line] = read_lines(path)
     logged = Jason.decode!(line)
 
     assert logged["id"] == event.id
@@ -98,12 +88,13 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
     router = start_router()
     path = temp_path(context)
 
-    start_supervised!({FileLogger, path: path, router: router, patterns: ["*"]})
+    logger = start_supervised!({FileLogger, path: path, router: router, patterns: ["*"]})
 
     assert {:ok, event} =
              Router.emit_event(%{topic: "codex.run.started", source: "codex"}, router)
 
-    assert [line] = wait_for_lines(path, 1)
+    :sys.get_state(logger)
+    assert [line] = read_lines(path)
     assert Jason.decode!(line)["id"] == event.id
   end
 
@@ -115,18 +106,19 @@ defmodule Eventbus.Subscribers.FileLoggerTest do
     refute File.exists?(path)
   end
 
-  test "file logger write failure does not crash the router" do
+  test "file logger write failure does not crash the router", context do
     router = start_router()
-    missing_dir_path = Path.join(System.tmp_dir!(), "eventbus_missing_dir/events.jsonl")
+    missing_dir_path = Path.join(temp_path(context), "absent/events.jsonl")
 
-    start_supervised!({FileLogger, path: missing_dir_path, router: router})
+    logger = start_supervised!({FileLogger, path: missing_dir_path, router: router})
 
     log =
       capture_log(fn ->
         assert {:ok, event} =
                  Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
 
-        Process.sleep(20)
+        :sys.get_state(logger)
+        assert Process.alive?(logger)
 
         assert Process.alive?(router)
         assert Router.recent_events(router) == [event]

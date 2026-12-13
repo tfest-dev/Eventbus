@@ -5,6 +5,10 @@ config :eventbus, Eventbus.HTTP,
   ip: {127, 0, 0, 1},
   port: 4040
 
+config :eventbus, :console_logger,
+  enabled: false,
+  patterns: ["*"]
+
 config :eventbus, :file_logger,
   enabled: false,
   path: "eventbus_events.jsonl",

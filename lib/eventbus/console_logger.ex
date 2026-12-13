@@ -8,16 +8,19 @@ defmodule Eventbus.ConsoleLogger do
   require Logger
 
   def start_link(opts) do
-    pattern = Keyword.fetch!(opts, :pattern)
+    patterns = Keyword.get(opts, :patterns, [Keyword.get(opts, :pattern, "*")])
     router = Keyword.get(opts, :router, Eventbus.Router)
 
-    GenServer.start_link(__MODULE__, {pattern, router}, opts[:gen_server_opts] || [])
+    GenServer.start_link(__MODULE__, {patterns, router}, opts[:gen_server_opts] || [])
   end
 
   @impl true
-  def init({pattern, router}) do
-    :ok = Eventbus.Router.subscribe(pattern, self(), router)
-    {:ok, %{pattern: pattern}}
+  def init({patterns, router}) do
+    Enum.each(patterns, fn pattern ->
+      :ok = Eventbus.Router.subscribe(pattern, self(), router)
+    end)
+
+    {:ok, %{patterns: patterns}}
   end
 
   @impl true

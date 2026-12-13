@@ -85,7 +85,8 @@ defmodule Eventbus.Router do
 
     next_state = %{
       state
-      | events: bounded_import(imported_events, state.events, state.buffer_limit)
+      | events: bounded_import(imported_events, state.events, state.buffer_limit),
+        next_id: Enum.reduce(imported_events, state.next_id, &advance_id/2)
     }
 
     summary = %{
@@ -110,29 +111,29 @@ defmodule Eventbus.Router do
         {:reply, {:error, :dead_subscriber}, state}
 
       true ->
-        ref = Process.monitor(pid)
+        existing =
+          Map.get_lazy(state.subscribers, pid, fn ->
+            %{ref: Process.monitor(pid), patterns: MapSet.new()}
+          end)
 
-        next_state = %{
-          state
-          | subscribers: Map.put(state.subscribers, ref, {pattern, pid})
-        }
-
-        {:reply, :ok, next_state}
+        registration = %{existing | patterns: MapSet.put(existing.patterns, pattern)}
+        {:reply, :ok, put_in(state.subscribers[pid], registration)}
     end
   end
 
   @impl true
-  def handle_info({:DOWN, ref, :process, _pid, _reason}, state) do
-    {_subscriber, subscribers} = Map.pop(state.subscribers, ref)
-
-    {:noreply, %{state | subscribers: subscribers}}
+  def handle_info({:DOWN, ref, :process, pid, _reason}, state) do
+    case state.subscribers[pid] do
+      %{ref: ^ref} -> {:noreply, %{state | subscribers: Map.delete(state.subscribers, pid)}}
+      _ -> {:noreply, state}
+    end
   end
 
   def handle_info(_message, state), do: {:noreply, state}
 
   defp notify_subscribers(subscribers, event) do
-    Enum.each(subscribers, fn {_ref, {pattern, pid}} ->
-      if topic_matches?(pattern, event.topic) do
+    Enum.each(subscribers, fn {pid, registration} ->
+      if Enum.any?(registration.patterns, &topic_matches?(&1, event.topic)) do
         send(pid, {:eventbus_event, event})
       end
     end)
@@ -196,6 +197,19 @@ defmodule Eventbus.Router do
     |> Enum.reverse()
     |> Enum.map(&Map.fetch!(summaries, &1))
   end
+
+  # Only advance for IDs the sequential generator itself could have produced.
+  defp advance_id(%{id: "evt_" <> digits = id}, next_id) do
+    case Integer.parse(digits) do
+      {number, ""} when number >= next_id ->
+        if format_id(number) == id, do: number + 1, else: next_id
+
+      _ ->
+        next_id
+    end
+  end
+
+  defp advance_id(_event, next_id), do: next_id
 
   defp format_id(next_id) do
     "evt_" <> String.pad_leading(Integer.to_string(next_id), 6, "0")

@@ -55,7 +55,9 @@ defmodule Eventbus.Subscribers.DesktopNotifyTest do
   end
 
   test "disabled notifier is not supervised by default" do
-    children = Supervisor.which_children(Eventbus.Supervisor)
+    children =
+      Supervisor.which_children(Eventbus.Supervisor) ++
+        Supervisor.which_children(Eventbus.Subscribers)
 
     refute Enum.any?(children, fn {id, _pid, _type, _modules} ->
              id == DesktopNotify
@@ -91,15 +93,17 @@ defmodule Eventbus.Subscribers.DesktopNotifyTest do
       {"", 0}
     end
 
-    start_supervised!(
-      {DesktopNotify,
-       command: "notify-send", patterns: ["repo.tests.failed"], router: router, runner: runner}
-    )
+    notifier =
+      start_supervised!(
+        {DesktopNotify,
+         command: "notify-send", patterns: ["repo.tests.failed"], router: router, runner: runner}
+      )
 
     assert {:ok, _event} =
              Router.emit_event(%{topic: "repo.tests.passed", source: "repo"}, router)
 
-    refute_receive {:notify_command, _command, _args, _opts}, 50
+    :sys.get_state(notifier)
+    refute_received {:notify_command, _command, _args, _opts}
   end
 
   test "command failure is handled without crashing the notifier" do
@@ -120,7 +124,7 @@ defmodule Eventbus.Subscribers.DesktopNotifyTest do
         assert {:ok, _event} =
                  Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
 
-        Process.sleep(20)
+        :sys.get_state(notifier)
 
         assert Process.alive?(notifier)
         assert Process.alive?(router)

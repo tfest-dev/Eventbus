@@ -249,3 +249,15 @@ the event source and ID. Command failures are logged and do not affect event rou
 ## Boundary
 
 Eventbus is a BEAM experiment for personal local workflow events.
+
+## Runtime behaviour
+
+Set `config :eventbus, :console_logger, enabled: true, patterns: ["*"]` to log
+matching events to the console. Each subscriber receives one copy per emission,
+even when several of its patterns match. The built-in subscribers register again
+after a router restart. Other processes must subscribe again themselves.
+
+Import fills the recent buffer without sending events to subscribers. It keeps
+the original IDs and timestamps, including duplicates. Generated IDs advance
+past imported sequential IDs in the current router session. A router restart
+clears both the buffer and the counter, so IDs can recur across sessions.

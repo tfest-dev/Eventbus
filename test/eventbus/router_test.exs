@@ -147,7 +147,7 @@ defmodule Eventbus.RouterTest do
     assert imported.payload == %{"cmd" => "mix test"}
   end
 
-  test "imported events do not increment normal emit IDs" do
+  test "non-sequential imported IDs do not increment normal emit IDs" do
     router = start_router()
 
     assert {:ok, %{imported: 1}} =
@@ -167,6 +167,31 @@ defmodule Eventbus.RouterTest do
     assert {:ok, event} = Router.emit_event(%{topic: "repo.emitted", source: "repo"}, router)
 
     assert event.id == "evt_000001"
+  end
+
+  test "valid sequential IDs advance the counter even when evicted or repeated" do
+    router = start_router(buffer_limit: 2)
+
+    logged = %{
+      id: "evt_999999",
+      topic: "repo.test",
+      source: "file",
+      ts: "2026-07-01T09:30:00Z",
+      payload: %{}
+    }
+
+    lower = %{logged | id: "evt_000003"}
+    invalid = %{logged | id: "evt_2000000", payload: nil}
+
+    assert {:ok, %{imported: 3, failed: 1}} =
+             Router.import_events([logged, lower, lower, invalid], router)
+
+    assert Enum.map(Router.recent_events(router), & &1.id) == [lower.id, lower.id]
+    assert {:ok, %{id: "evt_1000000"}} = Router.emit_event(logged, router)
+    assert {:ok, _} = Router.import_events([lower, %{logged | id: "evt_2000000x"}], router)
+    assert {:ok, %{id: "evt_1000001"}} = Router.emit_event(logged, router)
+    assert {:ok, _} = Router.import_events([%{logged | id: "evt_1234567"}], router)
+    assert {:ok, %{id: "evt_1234568"}} = Router.emit_event(logged, router)
   end
 
   test "imported events affect topic summaries" do
@@ -342,6 +367,18 @@ defmodule Eventbus.RouterTest do
     assert_receive {:eventbus_event, ^event}
   end
 
+  test "overlapping and repeated patterns deliver once per subscriber" do
+    router = start_router()
+
+    for pattern <- ["*", "repo.*", "repo.tests.failed", "repo.*"] do
+      assert :ok = Router.subscribe(pattern, self(), router)
+    end
+
+    assert {:ok, event} = Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
+    assert_received {:eventbus_event, ^event}
+    refute_received {:eventbus_event, _}
+  end
+
   test "dead subscriber does not crash router" do
     router = start_router()
 
@@ -353,10 +390,12 @@ defmodule Eventbus.RouterTest do
       end)
 
     assert :ok = Router.subscribe("repo.*", subscriber, router)
+    assert :ok = Router.subscribe("*", subscriber, router)
 
     send(subscriber, :stop)
     ref = Process.monitor(subscriber)
     assert_receive {:DOWN, ^ref, :process, ^subscriber, _reason}
+    assert Eventbus.TestHelpers.eventually(fn -> :sys.get_state(router).subscribers == %{} end)
 
     assert {:ok, event} = Router.emit_event(%{topic: "repo.tests.failed", source: "repo"}, router)
     assert Process.alive?(router)
